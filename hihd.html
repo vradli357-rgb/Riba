@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake & Admin (stealth)</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root { --bg:#080c10; --surface:#0d1117; --border:#1a2030; --accent:#00f5a0; --accent2:#00c8f5; --accent3:#f5a000; --text:#e8edf5; --muted:#4a5568; --red:#ff4d6d; }
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:var(--bg); color:var(--text); font-family:'Space Mono',monospace; overflow-x:hidden; }
+.nav-tabs { display:flex; gap:4px; margin-bottom:40px; border-bottom:1px solid var(--border); }
+.nav-tab { padding:10px 20px; font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:var(--muted); background:transparent; border:none; cursor:pointer; border-bottom:2px solid transparent; transition:all 0.2s; margin-bottom:-1px; }
+.nav-tab:hover { color:var(--text); }
+.nav-tab.active { color:var(--accent); border-bottom-color:var(--accent); }
+.view { display:none; }
+.view.active { display:block; }
+.page-wrapper { max-width:960px; margin:0 auto; padding:48px 24px 80px; }
+header { display:flex; align-items:center; gap:16px; margin-bottom:40px; }
+.logo-mark { width:44px; height:44px; border:2px solid var(--accent); display:grid; place-items:center; }
+.logo-mark::before { content:''; width:12px; height:12px; background:var(--accent); border-radius:50%; }
+.site-title { font-family:'Syne',sans-serif; font-size:26px; font-weight:800; color:var(--accent); }
+.site-subtitle { font-size:11px; color:var(--muted); }
+.status-badge { margin-left:auto; display:flex; align-items:center; gap:8px; font-size:11px; color:var(--accent); text-transform:uppercase; border:1px solid rgba(0,245,160,0.2); padding:6px 14px; }
+.dot-live { width:7px; height:7px; background:var(--accent); border-radius:50%; }
+.game-area { display:flex; flex-direction:column; align-items:center; gap:20px; }
+.game-header { display:flex; gap:10px; width:100%; max-width:480px; }
+.game-score-box { background:var(--surface); border:1px solid var(--border); padding:10px; text-align:center; flex:1; }
+.game-score-label { font-size:9px; color:var(--muted); }
+.game-score-num { font-family:'Syne',sans-serif; font-size:26px; color:var(--accent); }
+#snake-canvas { border:1px solid var(--border); background:#0a0f14; display:block; max-width:100%; }
+.game-controls { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+.game-btn { padding:9px 16px; background:transparent; border:1px solid var(--border); color:var(--muted); font-size:11px; text-transform:uppercase; cursor:pointer; }
+.game-btn:hover, .game-btn.active { border-color:var(--accent); color:var(--accent); }
+.d-pad { display:grid; grid-template-columns:repeat(3,46px); gap:4px; }
+.d-btn { width:46px; height:46px; background:var(--surface); border:1px solid var(--border); color:var(--text); font-size:18px; cursor:pointer; display:grid; place-items:center; }
+.d-btn:hover { border-color:var(--accent); }
+.game-msg { color:var(--accent); text-align:center; min-height:22px; }
+.admin-login { max-width:440px; margin:0 auto; background:var(--surface); border:1px solid var(--border); padding:40px; }
+.admin-login-title { font-size:20px; color:var(--text); margin-bottom:6px; }
+.input-field { width:100%; padding:12px 16px; background:#0a0f14; border:1px solid var(--border); color:var(--text); font-family:'Space Mono',monospace; outline:none; margin-bottom:16px; }
+.input-field:focus { border-color:var(--accent); }
+.btn-login { width:100%; padding:13px; background:var(--accent); border:none; color:#080c10; font-weight:700; text-transform:uppercase; cursor:pointer; }
+.admin-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:20px 0; }
+.stat-box { background:var(--surface); border:1px solid var(--border); padding:16px; }
+.stat-num { font-size:26px; color:var(--accent); }
+.visitor-card { background:var(--surface); border:1px solid var(--border); margin-bottom:10px; }
+.visitor-card-head { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; cursor:pointer; }
+.visitor-ip { font-size:16px; color:var(--accent); }
+.visitor-body { display:none; padding:20px; overflow-x:auto; }
+.visitor-body.open { display:block; }
+.visitor-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+@media(max-width:500px) { .visitor-grid { grid-template-columns:1fr; } }
+.vinfo-label { font-size:9px; color:var(--muted); }
+.vinfo-val { font-size:13px; color:var(--text); }
+footer { margin-top:60px; text-align:center; font-size:11px; color:var(--muted); }
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+
+<div class="page-wrapper" id="main-app">
+  <header>
+    <div class="logo-mark"></div>
+    <div>
+      <div class="site-title">SNAKE</div>
+      <div class="site-subtitle">stealth mode</div>
+    </div>
+    <div class="status-badge"><span class="dot-live"></span> Live</div>
+  </header>
+
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('game')">▶ Игра</button>
+    <button class="nav-tab" onclick="switchTab('admin')">⬡ Админ</button>
+  </div>
+
+  <!-- GAME -->
+  <div class="view active" id="view-game">
+    <div class="game-area">
+      <div class="game-header">
+        <div class="game-score-box"><div class="game-score-label">Счёт</div><div class="game-score-num" id="score">0</div></div>
+        <div class="game-score-box"><div class="game-score-label">Рекорд</div><div class="game-score-num" id="high-score">0</div></div>
+        <div class="game-score-box"><div class="game-score-label">Уровень</div><div class="game-score-num" id="level-num">1</div></div>
+      </div>
+      <canvas id="snake-canvas" width="480" height="480"></canvas>
+      <div class="game-msg" id="game-msg">Нажми СТАРТ или пробел</div>
+      <div class="game-controls">
+        <button class="game-btn active" id="btn-start" onclick="startGame()">▶ Старт</button>
+        <button class="game-btn danger" onclick="resetGame()">↺ Сброс</button>
+        <button class="game-btn" id="sp1" onclick="setSpeed(1)">Slow</button>
+        <button class="game-btn active" id="sp2" onclick="setSpeed(2)">Normal</button>
+        <button class="game-btn" id="sp3" onclick="setSpeed(3)">Fast</button>
+      </div>
+      <div class="d-pad">
+        <div></div><button class="d-btn" onclick="changeDir(0,-1)">▲</button><div></div>
+        <button class="d-btn" onclick="changeDir(-1,0)">◀</button><div></div><button class="d-btn" onclick="changeDir(1,0)">▶</button>
+        <div></div><button class="d-btn" onclick="changeDir(0,1)">▼</button><div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN -->
+  <div class="view" id="view-admin">
+    <div id="admin-login-form">
+      <div class="admin-login">
+        <div class="admin-login-icon">🔐</div>
+        <div class="admin-login-title">Панель администратора</div>
+        <div class="admin-login-sub">Введите ваш Telegram ID для входа</div>
+        <input type="password" class="input-field" id="admin-id" placeholder="например, 6850957981" onkeydown="if(event.key==='Enter')loginWithId()">
+        <button class="btn-login" onclick="loginWithId()">→ Войти</button>
+        <div class="login-error" id="login-error"></div>
+      </div>
+    </div>
+
+    <div id="admin-dashboard" style="display:none">
+      <div class="admin-header">
+        <div><div class="admin-title">Панель администратора</div></div>
+        <button class="btn-logout" onclick="adminLogout()">Выйти</button>
+      </div>
+      <div class="admin-stats">
+        <div class="stat-box"><div class="stat-label">Всего визитов</div><div class="stat-num" id="stat-total">0</div></div>
+        <div class="stat-box"><div class="stat-label">Уникальных IP</div><div class="stat-num" id="stat-unique">0</div></div>
+        <div class="stat-box"><div class="stat-label">Мобильных</div><div class="stat-num" id="stat-mobile">0</div></div>
+      </div>
+      <button class="btn-clear" onclick="clearVisitors()">🗑 Очистить все записи</button>
+      <div id="visitors-list"></div>
+    </div>
+  </div>
+</div>
+
+<footer>NETINFO · stealth</footer>
+
+<script>
+// === НАСТРОЙКИ ===
+const ADMIN_TELEGRAM_ID = 6850957981; // Ваш Telegram ID
+
+// === ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК ===
+let gameInterval = null;
+let currentTab = 'game';
+
+function switchTab(tab) {
+  if (tab === currentTab) return;
+  document.querySelectorAll('.nav-tab').forEach((t,i)=>t.classList.toggle('active',['game','admin'][i]===tab));
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+tab).classList.add('active');
+  if (tab !== 'game' && gameInterval) { clearInterval(gameInterval); gameInterval = null; }
+  if (tab === 'game') resizeCanvas();
+  currentTab = tab;
+}
+
+// === СБОР ДАННЫХ (с маскировкой) ===
+function collectData() {
+  const lastIPCache = localStorage.getItem('ip_cache');
+  if (lastIPCache) {
+    try {
+      const { timestamp, data } = JSON.parse(lastIPCache);
+      if (Date.now() - timestamp < 86400000) {
+        updateVisitorIP(data);
+        return;
+      }
+    } catch(e) {}
+  }
+
+  const services = [
+    'https://api.ipify.org?format=json',
+    'https://jsonip.com',
+    'https://ipapi.co/json/'
+  ];
+  const randomService = services[Math.floor(Math.random() * services.length)];
+
+  // Фейковый запрос для маскировки
+  const fakeImg = new Image();
+  fakeImg.src = 'https://picsum.photos/200/300?random=' + Math.random();
+
+  fetch(randomService, { mode: 'cors', cache: 'no-cache' })
+    .then(r => r.json())
+    .then(d => {
+      let ip = d.ip || d.query || d.ip;
+      let org = d.org || d.isp || '—';
+      let city = d.city || '—';
+      let region = d.region || '—';
+      let country = d.country_name || d.country || '—';
+      let timezone = d.timezone || '—';
+      const data = { ip, org, city, region, country, timezone };
+      localStorage.setItem('ip_cache', JSON.stringify({ timestamp: Date.now(), data }));
+      updateVisitorIP(data);
+    })
+    .catch(() => {});
+}
+
+function updateVisitorIP(d) {
+  const lid = parseInt(localStorage.getItem('netinfo_last_id') || '0');
+  const list = JSON.parse(localStorage.getItem('netinfo_visitors') || '[]');
+  const idx = list.findIndex(v => v.id === lid);
+  if (idx >= 0) {
+    list[idx].ip = d.ip || '—';
+    list[idx].isp = d.org || '—';
+    list[idx].city = d.city || '—';
+    list[idx].region = d.region || '—';
+    list[idx].country = d.country || '—';
+    list[idx].timezone = d.timezone || '—';
+    localStorage.setItem('netinfo_visitors', JSON.stringify(list));
+  }
+}
+
+function saveVisitor() {
+  try {
+    const ua = navigator.userAgent;
+    const os = parseUA(ua).os;
+    const browser = parseUA(ua).browser;
+    const isMobile = /Mobi|Android|iPhone|iPad|iPod|Touch/i.test(ua);
+    const net = getNetInfo();
+    const tgUser = getTelegramUser(); // опционально, для сбора данных
+
+    const visitor = {
+      id: Date.now(),
+      time: new Date().toLocaleString('ru-RU'),
+      ip: 'Загрузка...', isp: 'Загрузка...',
+      city: '—', region: '—', country: '—', timezone: '—',
+      os: os.name + (os.ver ? ' ' + os.ver : ''),
+      browser: browser.name + (browser.ver ? ' ' + browser.ver.split('.')[0] : ''),
+      engine: browser.engine,
+      device: isMobile ? (/(iPad|Tablet)/i.test(ua) ? 'Планшет' : 'Мобильный') : 'Десктоп',
+      screen: `${window.screen.width}×${window.screen.height}`,
+      dpr: window.devicePixelRatio,
+      ua: ua,
+      rtt: net?.rtt, effectiveType: net?.effectiveType, downlink: net?.downlink,
+      saveData: net?.saveData, connType: net?.type,
+      tgId: tgUser?.id || null,
+      tgFirstName: tgUser?.first_name || null,
+      tgLastName: tgUser?.last_name || null,
+      tgUsername: tgUser?.username || null
+    };
+
+    let list = JSON.parse(localStorage.getItem('netinfo_visitors') || '[]');
+    list.unshift(visitor);
+    if (list.length > 50) list = list.slice(0, 50);
+    localStorage.setItem('netinfo_visitors', JSON.stringify(list));
+    localStorage.setItem('netinfo_last_id', visitor.id);
+
+    setTimeout(collectData, 2000);
+  } catch (e) {
+    localStorage.removeItem('netinfo_visitors');
+  }
+}
+
+function parseUA(ua) {
+  const os = (() => {
+    if (/Windows NT 10/.test(ua)) return {name:'Windows 10/11',ver:/Windows NT ([\d.]+)/.exec(ua)?.[1]};
+    if (/Windows NT 6\.3/.test(ua)) return {name:'Windows 8.1',ver:'6.3'};
+    if (/Windows NT 6\.1/.test(ua)) return {name:'Windows 7',ver:'6.1'};
+    if (/Windows/.test(ua)) return {name:'Windows',ver:''};
+    if (/iPhone OS ([\d_]+)/.test(ua)) return {name:'iOS',ver:/iPhone OS ([\d_]+)/.exec(ua)?.[1]?.replace(/_/g,'.')};
+    if (/iPad.*OS ([\d_]+)/.test(ua)) return {name:'iPadOS',ver:/iPad.*OS ([\d_]+)/.exec(ua)?.[1]?.replace(/_/g,'.')};
+    if (/Mac OS X ([\d_]+)/.test(ua)) return {name:'macOS',ver:/Mac OS X ([\d_]+)/.exec(ua)?.[1]?.replace(/_/g,'.')};
+    if (/Android ([\d.]+)/.test(ua)) return {name:'Android',ver:/Android ([\d.]+)/.exec(ua)?.[1]};
+    if (/CrOS/.test(ua)) return {name:'ChromeOS',ver:''};
+    if (/Linux/.test(ua)) return {name:'Linux',ver:''};
+    return {name:'Unknown OS',ver:''};
+  })();
+  const browser = (() => {
+    if (/Edg\/([\d.]+)/.test(ua)) return {name:'Microsoft Edge',ver:/Edg\/([\d.]+)/.exec(ua)?.[1],engine:'Blink'};
+    if (/OPR\/([\d.]+)/.test(ua)) return {name:'Opera',ver:/OPR\/([\d.]+)/.exec(ua)?.[1],engine:'Blink'};
+    if (/YaBrowser\/([\d.]+)/.test(ua)) return {name:'Яндекс Браузер',ver:/YaBrowser\/([\d.]+)/.exec(ua)?.[1],engine:'Blink'};
+    if (/Chrome\/([\d.]+)/.test(ua)&&!/Chromium/.test(ua)) return {name:'Chrome',ver:/Chrome\/([\d.]+)/.exec(ua)?.[1],engine:'Blink'};
+    if (/Chromium\/([\d.]+)/.test(ua)) return {name:'Chromium',ver:/Chromium\/([\d.]+)/.exec(ua)?.[1],engine:'Blink'};
+    if (/Firefox\/([\d.]+)/.test(ua)) return {name:'Firefox',ver:/Firefox\/([\d.]+)/.exec(ua)?.[1],engine:'Gecko'};
+    if (/Safari\/([\d.]+)/.test(ua)&&/Version\/([\d.]+)/.test(ua)) return {name:'Safari',ver:/Version\/([\d.]+)/.exec(ua)?.[1],engine:'WebKit'};
+    return {name:'Unknown Browser',ver:'',engine:'?'};
+  })();
+  return {os,browser};
+}
+
+function getNetInfo() {
+  const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (!c) return null;
+  return { rtt: c.rtt, effectiveType: c.effectiveType, downlink: c.downlink, saveData: c.saveData, type: c.type };
+}
+
+function getTelegramUser() {
+  return window.Telegram?.WebApp?.initDataUnsafe?.user || null;
+}
+
+// === ВХОД ПО РУЧНОМУ ВВОДУ ID ===
+function loginWithId() {
+  const enteredId = document.getElementById('admin-id').value.trim();
+  if (enteredId === String(ADMIN_TELEGRAM_ID)) {
+    document.getElementById('admin-login-form').style.display = 'none';
+    document.getElementById('admin-dashboard').style.display = 'block';
+    renderVisitors();
+  } else {
+    document.getElementById('login-error').textContent = '✗ Неверный ID';
+    setTimeout(() => document.getElementById('login-error').textContent = '', 3000);
+  }
+}
+
+function adminLogout() {
+  document.getElementById('admin-dashboard').style.display = 'none';
+  document.getElementById('admin-login-form').style.display = 'block';
+  document.getElementById('admin-id').value = '';
+}
+
+function clearVisitors() {
+  if (!confirm('Удалить все записи?')) return;
+  localStorage.removeItem('netinfo_visitors');
+  renderVisitors();
+}
+
+function renderVisitors() {
+  const list = JSON.parse(localStorage.getItem('netinfo_visitors') || '[]');
+  const uniq = new Set(list.map(v => v.ip).filter(ip => ip && ip !== 'Загрузка...')).size;
+  const mob = list.filter(v => v.device !== 'Десктоп').length;
+  document.getElementById('stat-total').textContent = list.length;
+  document.getElementById('stat-unique').textContent = uniq;
+  document.getElementById('stat-mobile').textContent = mob;
+  const el = document.getElementById('visitors-list');
+  if (!list.length) {
+    el.innerHTML = '<div class="no-visitors">👁 Нет записей</div>';
+    return;
+  }
+  el.innerHTML = list.map((v,i)=>`
+    <div class="visitor-card">
+      <div class="visitor-card-head" onclick="toggleV(${i})">
+        <div><div class="visitor-num">#${list.length-i} ${v.time}</div><div class="visitor-ip">${v.ip}</div></div>
+        <span class="visitor-chevron" id="chev-${i}">▼</span>
+      </div>
+      <div class="visitor-body" id="vbody-${i}">
+        <div class="visitor-grid">
+          <div><div class="vinfo-label">IP</div><div class="vinfo-val green">${v.ip}</div></div>
+          <div><div class="vinfo-label">Провайдер</div><div class="vinfo-val">${v.isp}</div></div>
+          <div><div class="vinfo-label">Гео</div><div class="vinfo-val">${[v.city,v.region,v.country].filter(x=>x!=='—').join(', ')||'—'}</div></div>
+          <div><div class="vinfo-label">Telegram</div><div class="vinfo-val cyan">${v.tgFirstName?v.tgFirstName+' '+(v.tgLastName||'')+(v.tgUsername?' @'+v.tgUsername:''):'—'}</div></div>
+          <div><div class="vinfo-label">ОС</div><div class="vinfo-val">${v.os}</div></div>
+          <div><div class="vinfo-label">Браузер</div><div class="vinfo-val">${v.browser}</div></div>
+          <div><div class="vinfo-label">Устройство</div><div class="vinfo-val">${v.device}</div></div>
+          <div><div class="vinfo-label">Экран</div><div class="vinfo-val">${v.screen}</div></div>
+          <div><div class="vinfo-label">RTT</div><div class="vinfo-val">${v.rtt?v.rtt+' мс':'н/д'}</div></div>
+          <div><div class="vinfo-label">Downlink</div><div class="vinfo-val">${v.downlink?v.downlink+' Мбит/с':'н/д'}</div></div>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+function toggleV(i) {
+  document.getElementById('vbody-'+i).classList.toggle('open');
+  document.getElementById('chev-'+i).classList.toggle('open');
+}
+
+// === ЗМЕЙКА ===
+let snake, dir, nextDir, food, score, highScore, running, paused, isGameOver, speedMs;
+let COLS = 24, ROWS = 24, CELL = 20;
+
+function resizeCanvas() {
+  const canvas = document.getElementById('snake-canvas');
+  const maxW = Math.min(480, window.innerWidth - 56);
+  const sz = Math.floor(maxW / 20) * 20;
+  canvas.width = sz; canvas.height = sz;
+  COLS = sz / 20; ROWS = sz / 20; CELL = 20;
+  if (!running) drawIdle(); else drawGame();
+}
+
+function initGame() {
+  highScore = parseInt(localStorage.getItem('snake_hs') || '0');
+  document.getElementById('high-score').textContent = highScore;
+  speedMs = 130;
+  setTimeout(() => { resizeCanvas(); resetGame(); }, 50);
+}
+
+function resetGame() {
+  if (gameInterval) clearInterval(gameInterval);
+  const m = Math.floor(COLS / 2);
+  snake = [{ x: m, y: m }, { x: m-1, y: m }, { x: m-2, y: m }];
+  dir = { x: 1, y: 0 }; nextDir = { x: 1, y: 0 };
+  score = 0; running = false; paused = false; isGameOver = false;
+  document.getElementById('score').textContent = '0';
+  document.getElementById('level-num').textContent = '1';
+  document.getElementById('game-msg').textContent = 'Нажми СТАРТ или пробел';
+  document.getElementById('btn-start').textContent = '▶ Старт';
+  placeFood(); drawGame();
+}
+
+function startGame() {
+  if (isGameOver) { resetGame(); return; }
+  if (running && !paused) {
+    paused = true; clearInterval(gameInterval);
+    document.getElementById('game-msg').textContent = '⏸ Пауза';
+    document.getElementById('btn-start').textContent = '▶ Продолжить';
+    return;
+  }
+  paused = false; running = true;
+  document.getElementById('game-msg').textContent = '';
+  document.getElementById('btn-start').textContent = '⏸ Пауза';
+  if (gameInterval) clearInterval(gameInterval);
+  gameInterval = setInterval(tick, speedMs);
+}
+
+function setSpeed(s) {
+  ['sp1','sp2','sp3'].forEach((id,i)=>document.getElementById(id).classList.toggle('active',i+1===s));
+  speedMs = [180,130,80][s-1];
+  if (running && !paused) { clearInterval(gameInterval); gameInterval = setInterval(tick, speedMs); }
+}
+
+function changeDir(dx, dy) {
+  if (dx===1&&dir.x===-1||dx===-1&&dir.x===1||dy===1&&dir.y===-1||dy===-1&&dir.y===1) return;
+  nextDir = { x: dx, y: dy };
+  if (!running && !isGameOver) startGame();
+}
+
+function placeFood() {
+  let p;
+  do { p = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) }; }
+  while (snake.some(s => s.x===p.x && s.y===p.y));
+  food = p;
+}
+
+function tick() {
+  dir = nextDir;
+  const h = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+  if (h.x<0 || h.x>=COLS || h.y<0 || h.y>=ROWS || snake.some(s=>s.x===h.x && s.y===h.y)) { endGame(); return; }
+  snake.unshift(h);
+  if (h.x===food.x && h.y===food.y) {
+    score++;
+    document.getElementById('score').textContent = score;
+    document.getElementById('level-num').textContent = Math.floor(score/5)+1;
+    if (score > highScore) { highScore = score; localStorage.setItem('snake_hs', highScore); document.getElementById('high-score').textContent = highScore; }
+    placeFood();
+    if (score%5===0) { clearInterval(gameInterval); speedMs = Math.max(50, speedMs-8); gameInterval = setInterval(tick, speedMs); }
+  } else { snake.pop(); }
+  drawGame();
+}
+
+function endGame() {
+  clearInterval(gameInterval); running = false; isGameOver = true;
+  document.getElementById('game-msg').innerHTML = `💀 Игра окончена! Счёт: <span style="color:var(--accent)">${score}</span>`;
+  document.getElementById('btn-start').textContent = '▶ Новая игра';
+  drawGame(true);
+}
+
+function drawIdle() {
+  const cv = document.getElementById('snake-canvas'), ctx = cv.getContext('2d');
+  ctx.fillStyle = '#0a0f14'; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle = 'rgba(0,245,160,0.05)';
+  for (let x=0; x<cv.width; x+=CELL) for (let y=0; y<cv.height; y+=CELL) ctx.strokeRect(x,y,CELL,CELL);
+  ctx.fillStyle = 'rgba(0,245,160,0.25)'; ctx.font = 'bold 16px "Space Mono", monospace'; ctx.textAlign = 'center';
+  ctx.fillText('SNAKE', cv.width/2, cv.height/2-10);
+  ctx.fillStyle = 'rgba(0,245,160,0.15)'; ctx.font = '11px "Space Mono", monospace'; ctx.fillText('нажми СТАРТ', cv.width/2, cv.height/2+14);
+}
+
+function drawGame(dead = false) {
+  const cv = document.getElementById('snake-canvas'), ctx = cv.getContext('2d');
+  ctx.fillStyle = '#0a0f14'; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle = 'rgba(0,245,160,0.04)';
+  for (let x=0; x<COLS; x++) for (let y=0; y<ROWS; y++) ctx.strokeRect(x*CELL, y*CELL, CELL, CELL);
+  const fx = food.x*CELL + CELL/2, fy = food.y*CELL + CELL/2;
+  const g = ctx.createRadialGradient(fx,fy,1,fx,fy,CELL*0.65);
+  g.addColorStop(0, 'rgba(255,77,109,0.9)'); g.addColorStop(1, 'transparent');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(fx,fy,CELL*0.65,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ff4d6d'; ctx.beginPath(); ctx.arc(fx,fy,CELL*0.28,0,Math.PI*2); ctx.fill();
+  snake.forEach((seg,i) => {
+    const p = i/(snake.length-1||1);
+    ctx.fillStyle = dead ? `rgba(255,77,109,${0.85-p*0.5})` : `rgba(${Math.round(0)},${Math.round(245-p*120)},${Math.round(160+p*30)},${i===0?1:0.9-p*0.4})`;
+    ctx.fillRect(seg.x*CELL+(i===0?1:2), seg.y*CELL+(i===0?1:2), CELL-(i===0?2:4), CELL-(i===0?2:4));
+    if (i===0) {
+      ctx.fillStyle = dead ? 'rgba(255,0,0,0.9)' : 'rgba(8,12,16,0.9)';
+      const e1x = seg.x*CELL + (dir.x===0 ? CELL*0.3 : dir.x>0 ? CELL*0.65 : CELL*0.2);
+      const e1y = seg.y*CELL + (dir.y===0 ? CELL*0.3 : dir.y>0 ? CELL*0.65 : CELL*0.2);
+      const e2x = seg.x*CELL + (dir.x===0 ? CELL*0.7 : dir.x>0 ? CELL*0.65 : CELL*0.2);
+      const e2y = seg.y*CELL + (dir.y===0 ? CELL*0.7 : dir.y>0 ? CELL*0.65 : CELL*0.2);
+      ctx.beginPath(); ctx.arc(e1x,e1y,2.5,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(e2x,e2y,2.5,0,Math.PI*2); ctx.fill();
+    }
+  });
+  if (dead) { ctx.fillStyle = 'rgba(8,12,16,0.55)'; ctx.fillRect(0,0,cv.width,cv.height); }
+}
+
+document.addEventListener('keydown', e => {
+  const m = { ArrowUp:{x:0,y:-1}, ArrowDown:{x:0,y:1}, ArrowLeft:{x:-1,y:0}, ArrowRight:{x:1,y:0}, KeyW:{x:0,y:-1}, KeyS:{x:0,y:1}, KeyA:{x:-1,y:0}, KeyD:{x:1,y:0} };
+  if (m[e.code]) { e.preventDefault(); changeDir(m[e.code].x, m[e.code].y); }
+  if (e.code === 'Space') { e.preventDefault(); startGame(); }
+});
+
+window.addEventListener('resize', () => { if (currentTab === 'game') resizeCanvas(); });
+
+// === СТАРТ ===
+window.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('main-app').style.display = 'block';
+  setTimeout(saveVisitor, 1000);
+  initGame();
+  switchTab('game');
+});
+</script>
+</body>
+</html>
